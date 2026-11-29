@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta id="theme-color" name="theme-color" content="#080a0e">
-  <title>NFL Live Scoreboard</title>
+  <title>Live Football Scoreboard</title>
   <style>
     :root {
       color-scheme: dark;
@@ -599,9 +599,16 @@
           <span><span class="settings-summary-title">Game &amp; audio settings</span><span class="settings-summary-hint">Saved automatically in this browser</span></span>
         </summary>
         <div class="tracker-controls">
+          <div class="field">
+            <label for="football-league">Football league</label>
+            <select id="football-league">
+              <option value="nfl">NFL</option>
+              <option value="college-football">College Football</option>
+            </select>
+          </div>
           <div class="game-choice">
             <label for="game-select">Track a game</label>
-            <select id="game-select" aria-label="Select a game in the current NFL week">
+            <select id="game-select" aria-label="Select a game in the current football schedule">
               <option value="DEN">Loading games...</option>
             </select>
           </div>
@@ -707,7 +714,7 @@
     </main>
 
     <footer>
-      Game information comes directly from ESPN's public NFL endpoints. Refresh timing, recent-play history, and preferences are stored only in this browser.
+      Game information comes directly from ESPN's public football endpoints. Refresh timing, recent-play history, and preferences are stored only in this browser.
     </footer>
   </div>
 
@@ -715,10 +722,19 @@
     (() => {
       "use strict";
 
-      const SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
-      const BRONCOS_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/den/schedule";
-      const TEAM_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/";
-      const SUMMARY_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=";
+      const ESPN_FOOTBALL_LEAGUES = {
+        nfl: {
+          scoreboard: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
+          schedule: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/den/schedule",
+          teams: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/",
+          summary: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event="
+        },
+        "college-football": {
+          scoreboard: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard",
+          teams: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/",
+          summary: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event="
+        }
+      };
       const DEFAULT_REFRESH_INTERVAL_SECONDS = 30;
       const REFRESH_INTERVAL_OPTIONS = [15, 30, 45, 60, 90];
       const DEFAULT_HISTORY_PLAY_COUNT = 15;
@@ -782,6 +798,7 @@
         "They got the better of us on that one."
       ].join("\n");
       const app = {
+        footballLeague: "nfl",
         broncosGame: null,
         currentGame: null,
         currentWeekGames: [],
@@ -816,6 +833,7 @@
       const el = (id) => document.getElementById(id);
       const gameSelect = el("game-select");
       const settingsPanel = el("settings-panel");
+      const footballLeagueSelect = el("football-league");
       const audioMode = el("audio-mode");
       const favoriteTeamSelect = el("favorite-team");
       const rootingTeamSelect = el("rooting-team");
@@ -824,6 +842,14 @@
       const negativePhrases = el("negative-phrases");
       const voiceSelect = el("voice-select");
       const audioStatus = el("audio-status");
+      const savedFootballLeague = readPreference("footballLeague", "nfl");
+      app.footballLeague = ["nfl", "college-football"].includes(savedFootballLeague)
+        ? savedFootballLeague
+        : "nfl";
+      footballLeagueSelect.value = app.footballLeague;
+      document.title = app.footballLeague === "nfl"
+        ? "NFL Live Scoreboard"
+        : "College Football Live Scoreboard";
 
       function readPreference(key, fallback) {
         try {
@@ -1004,8 +1030,9 @@
           !team.record && !app.teamRecords.has(team.abbreviation));
         await Promise.all(missing.map(async (team) => {
           try {
+            const league = ESPN_FOOTBALL_LEAGUES[app.footballLeague] ?? ESPN_FOOTBALL_LEAGUES.nfl;
             const data = await fetchJson(
-              `${TEAM_URL}${encodeURIComponent(team.abbreviation.toLowerCase())}?enable=record`
+              `${league.teams}${encodeURIComponent(team.abbreviation.toLowerCase())}?enable=record`
             );
             const totalRecord = (data?.team?.record?.items ?? [])
               .find((record) => record.type === "total")?.summary;
@@ -1111,7 +1138,10 @@
         const possessionId = String(situation.possession ?? "");
         const possessionAbbreviation = cleanText(situation.possessionText, "").split(/\s+/)[0];
         const teams = competitors.slice(0, 2).map((competitor) => {
-          const abbreviation = cleanText(competitor.team?.abbreviation, "NFL");
+          const abbreviation = cleanText(
+            competitor.team?.abbreviation,
+            app.footballLeague === "nfl" ? "NFL" : "Team"
+          );
           const [defaultPrimary, defaultSecondary] = TEAM_COLORS[abbreviation] ?? TEAM_COLORS.DEN;
           return {
             id: String(competitor.id ?? ""),
@@ -1157,7 +1187,7 @@
 
         return {
           id: String(event.id ?? ""),
-          name: cleanText(event.name, "NFL game"),
+          name: cleanText(event.name, app.footballLeague === "nfl" ? "NFL game" : "College football game"),
           date: event.date ?? competition.date ?? "",
           broadcast: broadcastNames.join(" / "),
           state,
@@ -1204,7 +1234,7 @@
         const favoriteAbbreviation = favoriteTeamSelect.value;
         const favoriteGame = games.find((game) => game.teams.some((team) =>
           team.abbreviation === favoriteAbbreviation));
-        if (previousValue === "DEN") {
+        if (app.footballLeague === "nfl" && previousValue === "DEN") {
           previousValue = games.find((game) => game.teams.some((team) =>
             team.abbreviation === "DEN"))?.id ?? favoriteGame?.id ?? games[0]?.id ?? "";
         }
@@ -1218,7 +1248,9 @@
         if (games.length === 0) {
           const option = document.createElement("option");
           option.value = "";
-          option.textContent = "No upcoming games this NFL week";
+          option.textContent = app.footballLeague === "nfl"
+            ? "No upcoming games this NFL week"
+            : "No upcoming college football games";
           option.disabled = true;
           gameSelect.append(option);
         } else {
@@ -1231,7 +1263,9 @@
 
           if (favoriteGame) {
             const favoriteGroup = document.createElement("optgroup");
-            favoriteGroup.label = `${favoriteAbbreviation} game this week`;
+            favoriteGroup.label = app.footballLeague === "nfl"
+              ? `${favoriteAbbreviation} game this week`
+              : `${favoriteAbbreviation} matchup`;
             appendGame(favoriteGroup, favoriteGame);
             gameSelect.append(favoriteGroup);
           }
@@ -1239,7 +1273,9 @@
           const remainingGames = games.filter((game) => game.id !== favoriteGame?.id);
           if (remainingGames.length) {
             const otherGamesGroup = document.createElement("optgroup");
-            otherGamesGroup.label = "Other games this NFL week";
+            otherGamesGroup.label = app.footballLeague === "nfl"
+              ? "Other games this NFL week"
+              : "Other college football games";
             for (const game of remainingGames) appendGame(otherGamesGroup, game);
             gameSelect.append(otherGamesGroup);
           }
@@ -1432,7 +1468,8 @@
       }
 
       async function getCurrentDrive(eventId, fallback) {
-        const summary = await fetchJson(`${SUMMARY_URL}${encodeURIComponent(eventId)}`);
+        const league = ESPN_FOOTBALL_LEAGUES[app.footballLeague] ?? ESPN_FOOTBALL_LEAGUES.nfl;
+        const summary = await fetchJson(`${league.summary}${encodeURIComponent(eventId)}`);
         const commentary = (summary?.news?.articles ?? [])
           .filter((article) => typeof article?.headline === "string" && article.headline.trim())
           .slice(0, 6)
@@ -2462,6 +2499,30 @@
           "favoriteTeam",
           readPreference("rootingTeam", "DEN")
         );
+        if (app.footballLeague === "college-football") {
+          const teams = new Map();
+          for (const game of app.currentWeekGames) {
+            for (const team of game.teams) {
+              if (!teams.has(team.abbreviation)) teams.set(team.abbreviation, team);
+            }
+          }
+          const options = [...teams.entries()].sort((left, right) =>
+            left[1].name.localeCompare(right[1].name));
+          favoriteTeamSelect.replaceChildren();
+          for (const [abbreviation, team] of options) {
+            const option = document.createElement("option");
+            option.value = abbreviation;
+            option.textContent = team.name;
+            favoriteTeamSelect.append(option);
+          }
+          const favorite = teams.has(savedFavorite)
+            ? savedFavorite
+            : options[0]?.[0] ?? "";
+          favoriteTeamSelect.value = favorite;
+          writePreference("favoriteTeam", favorite);
+          applyTeamTheme(teams.get(favorite) ?? null, favorite);
+          return;
+        }
         const favorite = NFL_TEAMS.some(([abbreviation]) =>
           abbreviation === savedFavorite) ? savedFavorite : "DEN";
         favoriteTeamSelect.replaceChildren();
@@ -2485,10 +2546,10 @@
           return;
         }
 
-        const [scoreboardResult, scheduleResult] = await Promise.allSettled([
-          fetchJson(SCOREBOARD_URL),
-          fetchJson(BRONCOS_URL)
-        ]);
+        const league = ESPN_FOOTBALL_LEAGUES[app.footballLeague] ?? ESPN_FOOTBALL_LEAGUES.nfl;
+        const requests = [fetchJson(league.scoreboard)];
+        if (league.schedule) requests.push(fetchJson(league.schedule));
+        const [scoreboardResult, scheduleResult] = await Promise.allSettled(requests);
         const failures = [];
 
         if (scoreboardResult.status === "fulfilled") {
@@ -2496,17 +2557,21 @@
             .map(normalizeEvent)
             .filter(Boolean);
           const currentWeek = Number(scoreboardResult.value.week?.number);
-          app.currentWeekGames = Number.isInteger(currentWeek)
+          app.currentWeekGames = app.footballLeague === "nfl" && Number.isInteger(currentWeek)
             ? games.filter((game) => game.week === currentWeek)
             : games;
-          const scoreboardBroncos = games.find((game) =>
-            game.live && game.teams.some((team) => team.abbreviation === "DEN"));
-          if (scoreboardBroncos) app.broncosGame = scoreboardBroncos;
+          if (app.footballLeague === "nfl") {
+            const scoreboardBroncos = games.find((game) =>
+              game.live && game.teams.some((team) => team.abbreviation === "DEN"));
+            if (scoreboardBroncos) app.broncosGame = scoreboardBroncos;
+          } else {
+            populateFavoriteTeams();
+          }
         } else {
           failures.push(`Live scoreboard: ${scoreboardResult.reason.message}`);
         }
 
-        if (scheduleResult.status === "fulfilled") {
+        if (scheduleResult?.status === "fulfilled") {
           const scheduled = chooseBroncosGame(scheduleResult.value.events);
           if (scheduled) {
             const liveDenver = scoreboardResult.status === "fulfilled"
@@ -2518,7 +2583,7 @@
           } else {
             failures.push("Broncos schedule contained no usable game.");
           }
-        } else {
+        } else if (scheduleResult) {
           failures.push(`Broncos schedule: ${scheduleResult.reason.message}`);
         }
 
@@ -2802,6 +2867,26 @@
       el("enable-audio").setAttribute("aria-pressed", "false");
       el("enable-audio").addEventListener("click", () => toggleAudio());
       el("test-audio").addEventListener("click", playTest);
+      footballLeagueSelect.addEventListener("change", () => {
+        app.footballLeague = footballLeagueSelect.value;
+        writePreference("footballLeague", app.footballLeague);
+        app.currentGame = null;
+        app.currentWeekGames = [];
+        app.selectedId = app.footballLeague === "nfl" ? "DEN" : "";
+        app.driveState = {
+          eventId: "",
+          driveId: "",
+          possessionTeamId: "",
+          drive: null,
+          history: []
+        };
+        document.title = app.footballLeague === "nfl"
+          ? "NFL Live Scoreboard"
+          : "College Football Live Scoreboard";
+        populateFavoriteTeams();
+        renderGameChoices();
+        refresh();
+      });
       populateFavoriteTeams();
       updateMatchupTeamChoices(null);
       favoriteTeamSelect.addEventListener("change", () => {
