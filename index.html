@@ -732,6 +732,7 @@
         "college-football": {
           scoreboard: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?groups=90",
           teams: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/",
+          teamDirectory: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams?limit=1000",
           summary: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event="
         }
       };
@@ -802,6 +803,7 @@
         broncosGame: null,
         currentGame: null,
         currentWeekGames: [],
+        collegeTeams: [],
         selectedId: "DEN",
         lastPlayByEvent: new Map(),
         teamRecords: new Map(),
@@ -1025,6 +1027,38 @@
         return response.json();
       }
 
+      function normalizeCollegeTeams(data) {
+        const entries = data?.sports?.[0]?.leagues?.[0]?.teams;
+        if (!Array.isArray(entries)) {
+          throw new Error("ESPN's college team directory had an unexpected format.");
+        }
+
+        const teams = new Map();
+        for (const entry of entries) {
+          const source = entry?.team;
+          if (!source || source.isActive === false) continue;
+          const id = cleanText(String(source.id ?? ""), "");
+          const abbreviation = cleanText(source.abbreviation, "");
+          const name = cleanText(source.displayName, "");
+          if (!id || !abbreviation || !name || teams.has(id)) continue;
+          const [defaultPrimary, defaultSecondary] =
+            TEAM_COLORS[abbreviation] ?? ["#555555", "#ffffff"];
+          teams.set(id, {
+            id,
+            abbreviation,
+            name,
+            primaryColor: normalizeTeamColor(source.color, defaultPrimary),
+            secondaryColor: normalizeTeamColor(source.alternateColor, defaultSecondary)
+          });
+        }
+
+        if (!teams.size) {
+          throw new Error("ESPN's college team directory contained no active teams.");
+        }
+        return [...teams.values()].sort((left, right) =>
+          left.name.localeCompare(right.name));
+      }
+
       async function fillMissingTeamRecords(game, failures) {
         const missing = game.teams.filter((team) =>
           !team.record && !app.teamRecords.has(team.abbreviation));
@@ -1231,9 +1265,10 @@
         const games = app.currentWeekGames
           .filter((game) => game.live || game.state === "pre")
           .sort((left, right) => Date.parse(left.date) - Date.parse(right.date));
-        const favoriteAbbreviation = favoriteTeamSelect.value;
-        const favoriteGame = games.find((game) => game.teams.some((team) =>
-          team.abbreviation === favoriteAbbreviation));
+        const favoriteTeam = getSelectedCollegeTeam();
+        const favoriteAbbreviation = favoriteTeam?.abbreviation ?? favoriteTeamSelect.value;
+        const favoriteGame = games.find((game) =>
+          game.teams.some(isFavoriteTeam));
         if (app.footballLeague === "nfl" && previousValue === "DEN") {
           previousValue = games.find((game) => game.teams.some((team) =>
             team.abbreviation === "DEN"))?.id ?? favoriteGame?.id ?? games[0]?.id ?? "";
@@ -1265,7 +1300,7 @@
             const favoriteGroup = document.createElement("optgroup");
             favoriteGroup.label = app.footballLeague === "nfl"
               ? `${favoriteAbbreviation} game this week`
-              : `${favoriteAbbreviation} matchup`;
+              : `${favoriteTeam?.name ?? favoriteAbbreviation} matchup`;
             appendGame(favoriteGroup, favoriteGame);
             gameSelect.append(favoriteGroup);
           }
@@ -2413,8 +2448,12 @@
         ).join("")}`;
       }
 
-      function applyTeamTheme(team, fallbackAbbreviation = favoriteTeamSelect.value) {
-        const { primary, secondary } = getTeamColors(team, fallbackAbbreviation);
+      function applyTeamTheme(team, fallbackAbbreviation) {
+        const favorite = getSelectedCollegeTeam();
+        const themeTeam = team ?? favorite;
+        const fallback = fallbackAbbreviation ??
+          favorite?.abbreviation ?? favoriteTeamSelect.value;
+        const { primary, secondary } = getTeamColors(themeTeam, fallback);
         const darkSurface = "#080a0e";
         let secondaryHighlight = secondary;
         if (teamContrastRatio(secondaryHighlight, darkSurface) < 3) {
@@ -2467,6 +2506,23 @@
         return `rootingTeam:${game?.id ?? app.selectedId}`;
       }
 
+      function favoriteTeamPreferenceKey() {
+        return app.footballLeague === "nfl" ? "favoriteTeam" : "favoriteCollegeTeam";
+      }
+
+      function getSelectedCollegeTeam() {
+        return app.footballLeague === "college-football"
+          ? app.collegeTeams.find((team) => team.id === favoriteTeamSelect.value) ?? null
+          : null;
+      }
+
+      function isFavoriteTeam(team) {
+        const favorite = getSelectedCollegeTeam();
+        return favorite
+          ? favorite.id === team.id
+          : team.abbreviation === favoriteTeamSelect.value;
+      }
+
       function updateMatchupTeamChoices(game) {
         rootingTeamSelect.replaceChildren();
         if (!game?.teams?.length) {
@@ -2483,8 +2539,7 @@
           rootingTeamSelect.append(option);
         }
 
-        const favorite = game.teams.find((team) =>
-          team.abbreviation === favoriteTeamSelect.value);
+        const favorite = game.teams.find(isFavoriteTeam);
         const home = game.teams.find((team) => team.homeAway === "home");
         const defaultTeam = favorite ?? home ?? game.teams[0];
         const saved = readPreference(rootingTeamPreferenceKey(game), "");
@@ -2495,34 +2550,46 @@
       }
 
       function populateFavoriteTeams() {
+        if (app.footballLeague === "college-football") {
+          favoriteTeamSelect.replaceChildren();
+          if (!app.collegeTeams.length) {
+            const option = document.createElement("option");
+            option.value = "";
+            option.textContent = "Loading college teams...";
+            option.disabled = true;
+            favoriteTeamSelect.append(option);
+            favoriteTeamSelect.disabled = true;
+            applyTeamTheme(null);
+            return;
+          }
+
+          favoriteTeamSelect.disabled = false;
+          const preferenceKey = favoriteTeamPreferenceKey();
+          const savedFavoriteId = readPreference(preferenceKey, "");
+          const legacyFavorite = readPreference("favoriteTeam", "");
+          const legacyTeam = NFL_TEAMS.some(([abbreviation]) =>
+            abbreviation === legacyFavorite)
+            ? null
+            : app.collegeTeams.find((team) =>
+              team.abbreviation === legacyFavorite);
+          for (const team of app.collegeTeams) {
+            const option = document.createElement("option");
+            option.value = team.id;
+            option.textContent = team.name;
+            favoriteTeamSelect.append(option);
+          }
+          const favorite = app.collegeTeams.find((team) =>
+            team.id === savedFavoriteId) ?? legacyTeam ?? app.collegeTeams[0];
+          favoriteTeamSelect.value = favorite.id;
+          writePreference(preferenceKey, favorite.id);
+          applyTeamTheme(favorite);
+          return;
+        }
+        favoriteTeamSelect.disabled = false;
         const savedFavorite = readPreference(
           "favoriteTeam",
           readPreference("rootingTeam", "DEN")
         );
-        if (app.footballLeague === "college-football") {
-          const teams = new Map();
-          for (const game of app.currentWeekGames) {
-            for (const team of game.teams) {
-              if (!teams.has(team.abbreviation)) teams.set(team.abbreviation, team);
-            }
-          }
-          const options = [...teams.entries()].sort((left, right) =>
-            left[1].name.localeCompare(right[1].name));
-          favoriteTeamSelect.replaceChildren();
-          for (const [abbreviation, team] of options) {
-            const option = document.createElement("option");
-            option.value = abbreviation;
-            option.textContent = team.name;
-            favoriteTeamSelect.append(option);
-          }
-          const favorite = teams.has(savedFavorite)
-            ? savedFavorite
-            : options[0]?.[0] ?? "";
-          favoriteTeamSelect.value = favorite;
-          writePreference("favoriteTeam", favorite);
-          applyTeamTheme(teams.get(favorite) ?? null, favorite);
-          return;
-        }
         const favorite = NFL_TEAMS.some(([abbreviation]) =>
           abbreviation === savedFavorite) ? savedFavorite : "DEN";
         favoriteTeamSelect.replaceChildren();
@@ -2548,8 +2615,21 @@
 
         const league = ESPN_FOOTBALL_LEAGUES[app.footballLeague] ?? ESPN_FOOTBALL_LEAGUES.nfl;
         const requests = [fetchJson(league.scoreboard)];
-        if (league.schedule) requests.push(fetchJson(league.schedule));
-        const [scoreboardResult, scheduleResult] = await Promise.allSettled(requests);
+        let scheduleRequestIndex = -1;
+        if (league.schedule) {
+          scheduleRequestIndex = requests.length;
+          requests.push(fetchJson(league.schedule));
+        }
+        let collegeTeamRequestIndex = -1;
+        if (league.teamDirectory && !app.collegeTeams.length) {
+          collegeTeamRequestIndex = requests.length;
+          requests.push(fetchJson(league.teamDirectory));
+        }
+        const results = await Promise.allSettled(requests);
+        const scoreboardResult = results[0];
+        const scheduleResult = scheduleRequestIndex >= 0
+          ? results[scheduleRequestIndex]
+          : null;
         const failures = [];
 
         if (scoreboardResult.status === "fulfilled") {
@@ -2564,11 +2644,23 @@
             const scoreboardBroncos = games.find((game) =>
               game.live && game.teams.some((team) => team.abbreviation === "DEN"));
             if (scoreboardBroncos) app.broncosGame = scoreboardBroncos;
-          } else {
-            populateFavoriteTeams();
           }
         } else {
           failures.push(`Live scoreboard: ${scoreboardResult.reason.message}`);
+        }
+
+        if (collegeTeamRequestIndex >= 0) {
+          const teamResult = results[collegeTeamRequestIndex];
+          if (teamResult.status === "fulfilled") {
+            try {
+              app.collegeTeams = normalizeCollegeTeams(teamResult.value);
+              populateFavoriteTeams();
+            } catch (error) {
+              failures.push(`College team directory: ${error.message}`);
+            }
+          } else {
+            failures.push(`College team directory: ${teamResult.reason.message}`);
+          }
         }
 
         if (scheduleResult?.status === "fulfilled") {
@@ -2816,14 +2908,18 @@
         }
         const mode = audioMode.value;
         if (mode === "speech" || mode === "both") {
-          const team = rootingTeamSelect.value || favoriteTeamSelect.value;
+          const favorite = getSelectedCollegeTeam();
+          const team = rootingTeamSelect.value ||
+            favorite?.abbreviation || favoriteTeamSelect.value;
           const rootingTeam = app.currentGame?.teams.find((candidate) =>
             candidate.abbreviation === team);
           const firstPositivePhrase = getConfiguredPhrases(positivePhrases.value)[0];
+          const teamName = rootingTeam?.name ?? favorite?.name ??
+            TEAM_SPEECH_NAMES[team] ?? "Denver";
           const testSpeech = rootingPhrasesMode.value === "on" &&
             rootingTeam && firstPositivePhrase
             ? formatRootingPhrase(firstPositivePhrase, rootingTeam, "A positive play.")
-            : `${TEAM_SPEECH_NAMES[team] ?? "Denver"} football audio is ready.`;
+            : `${teamName} football audio is ready.`;
           speak(testSpeech);
         }
         if (mode === "effects" || mode === "both") playStinger("touchdown");
@@ -2890,7 +2986,7 @@
       populateFavoriteTeams();
       updateMatchupTeamChoices(null);
       favoriteTeamSelect.addEventListener("change", () => {
-        writePreference("favoriteTeam", favoriteTeamSelect.value);
+        writePreference(favoriteTeamPreferenceKey(), favoriteTeamSelect.value);
         updateMatchupTeamChoices(app.currentGame);
         renderGameChoices();
       });

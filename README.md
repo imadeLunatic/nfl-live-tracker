@@ -128,6 +128,9 @@ scoreboard group, which includes FBS and FCS games. This can include more
 games than ESPN's default scoreboard response, but should not be treated as an
 authoritative complete schedule. The favorite team's matchup appears first
 when it has not yet finished; the remaining games are ordered by kickoff time.
+The favorite-team list in college-football mode comes from ESPN's team
+directory, so a team remains selectable even when it has no game in the current
+week.
 Selecting an upcoming game lets you prepare its matchup and rooting-team
 settings in advance. The selector includes the current score for games in
 progress. The dashboard shows score, quarter and clock, down and distance, and
