@@ -123,20 +123,21 @@ team. Audio effects remain independent of these spoken callouts.
 ## Game selection and status
 
 The selector lists the in-progress and upcoming games in ESPN's current NFL
-week, or the college-football games returned by ESPN's FBS scoreboard group.
-The college feed can include more games than ESPN's default scoreboard
-response. The favorite team's matchup appears first when it has not yet
-finished; the remaining games are ordered by kickoff time. Selecting an
-upcoming game lets you prepare its matchup and rooting-team settings in
-advance. The selector includes the current score for games in progress. The
-dashboard shows score, quarter and clock, down and distance, and the latest
-play where ESPN provides it. When an upcoming game is selected, the scoreboard
-shows a live countdown to its scheduled kickoff; it changes to the game status
-when ESPN reports that play has started. ESPN's broadcast network appears in
-the game selector and beneath the selected game's status when the feed
-provides it. Each team record appears beside its abbreviation. Offline or ESPN
-refresh errors appear only when they need attention; routine network and
-refresh-time indicators are omitted to preserve screen space.
+week, or the college-football games returned by ESPN's NCAA Division I
+scoreboard group, which includes FBS and FCS games. This can include more
+games than ESPN's default scoreboard response, but should not be treated as an
+authoritative complete schedule. The favorite team's matchup appears first
+when it has not yet finished; the remaining games are ordered by kickoff time.
+Selecting an upcoming game lets you prepare its matchup and rooting-team
+settings in advance. The selector includes the current score for games in
+progress. The dashboard shows score, quarter and clock, down and distance, and
+the latest play where ESPN provides it. When an upcoming game is selected, the
+scoreboard shows a live countdown to its scheduled kickoff; it changes to the
+game status when ESPN reports that play has started. ESPN's broadcast network
+appears in the game selector and beneath the selected game's status when the
+feed provides it. Each team record appears beside its abbreviation. Offline
+or ESPN refresh errors appear only when they need attention; routine network
+and refresh-time indicators are omitted to preserve screen space.
 
 The chart lays each of the selected number of most recent plays horizontally on
 a football field. It keeps recent plays across possession changes, turnovers,
