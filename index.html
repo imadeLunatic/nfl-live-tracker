@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta id="theme-color" name="theme-color" content="#080a0e">
-  <title>NFL Live Scoreboard</title>
+  <title>Live Football Scoreboard</title>
   <style>
     :root {
       color-scheme: dark;
@@ -599,9 +599,16 @@
           <span><span class="settings-summary-title">Game &amp; audio settings</span><span class="settings-summary-hint">Saved automatically in this browser</span></span>
         </summary>
         <div class="tracker-controls">
+          <div class="field">
+            <label for="football-league">Football league</label>
+            <select id="football-league">
+              <option value="nfl">NFL</option>
+              <option value="college-football">College Football</option>
+            </select>
+          </div>
           <div class="game-choice">
             <label for="game-select">Track a game</label>
-            <select id="game-select" aria-label="Select a game in the current NFL week">
+            <select id="game-select" aria-label="Select a game in the current football schedule">
               <option value="DEN">Loading games...</option>
             </select>
           </div>
@@ -707,7 +714,7 @@
     </main>
 
     <footer>
-      Game information comes directly from ESPN's public NFL endpoints. Refresh timing, recent-play history, and preferences are stored only in this browser.
+      Game information comes directly from ESPN's public football endpoints. Refresh timing, recent-play history, and preferences are stored only in this browser.
     </footer>
   </div>
 
@@ -715,10 +722,19 @@
     (() => {
       "use strict";
 
-      const SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
-      const BRONCOS_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/den/schedule";
-      const TEAM_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/";
-      const SUMMARY_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=";
+      const ESPN_FOOTBALL_LEAGUES = {
+        nfl: {
+          scoreboard: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
+          schedule: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/den/schedule",
+          teams: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/",
+          summary: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event="
+        },
+        "college-football": {
+          scoreboard: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?groups=90",
+          teams: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/",
+          summary: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event="
+        }
+      };
       const DEFAULT_REFRESH_INTERVAL_SECONDS = 30;
       const REFRESH_INTERVAL_OPTIONS = [15, 30, 45, 60, 90];
       const DEFAULT_HISTORY_PLAY_COUNT = 15;
@@ -771,6 +787,8 @@
         SEA: ["#002a5c", "#69be28"], TB: ["#bd1c36", "#3e3a35"],
         TEN: ["#4495d2", "#001532"], WSH: ["#5a1414", "#ffb612"]
       };
+      // Compressed ESPN college-team snapshot keeps favorites available year-round.
+      const COLLEGE_TEAM_CATALOG_GZIP = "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";
       const DEFAULT_POSITIVE_PHRASES = [
         "Let's go, {team}!",
         "That's what I'm talking about!",
@@ -782,9 +800,12 @@
         "They got the better of us on that one."
       ].join("\n");
       const app = {
+        footballLeague: "nfl",
         broncosGame: null,
         currentGame: null,
         currentWeekGames: [],
+        collegeTeams: [],
+        collegeTeamCatalogError: "",
         selectedId: "DEN",
         lastPlayByEvent: new Map(),
         teamRecords: new Map(),
@@ -816,6 +837,7 @@
       const el = (id) => document.getElementById(id);
       const gameSelect = el("game-select");
       const settingsPanel = el("settings-panel");
+      const footballLeagueSelect = el("football-league");
       const audioMode = el("audio-mode");
       const favoriteTeamSelect = el("favorite-team");
       const rootingTeamSelect = el("rooting-team");
@@ -824,6 +846,14 @@
       const negativePhrases = el("negative-phrases");
       const voiceSelect = el("voice-select");
       const audioStatus = el("audio-status");
+      const savedFootballLeague = readPreference("footballLeague", "nfl");
+      app.footballLeague = ["nfl", "college-football"].includes(savedFootballLeague)
+        ? savedFootballLeague
+        : "nfl";
+      footballLeagueSelect.value = app.footballLeague;
+      document.title = app.footballLeague === "nfl"
+        ? "NFL Live Scoreboard"
+        : "College Football Live Scoreboard";
 
       function readPreference(key, fallback) {
         try {
@@ -999,13 +1029,37 @@
         return response.json();
       }
 
+      async function loadCollegeTeamCatalog() {
+        const compressed = Uint8Array.from(
+          atob(COLLEGE_TEAM_CATALOG_GZIP),
+          (character) => character.charCodeAt(0)
+        );
+        const stream = new Blob([compressed])
+          .stream()
+          .pipeThrough(new DecompressionStream("gzip"));
+        const rows = (await new Response(stream).text()).split("\n");
+        return rows.map((row) => {
+          const [id, abbreviation, name, color, alternateColor] = row.split("|");
+          const [defaultPrimary, defaultSecondary] =
+            TEAM_COLORS[abbreviation] ?? ["#555555", "#ffffff"];
+          return {
+            id,
+            abbreviation,
+            name,
+            primaryColor: normalizeTeamColor(color, defaultPrimary),
+            secondaryColor: normalizeTeamColor(alternateColor, defaultSecondary)
+          };
+        }).sort((left, right) => left.name.localeCompare(right.name));
+      }
+
       async function fillMissingTeamRecords(game, failures) {
         const missing = game.teams.filter((team) =>
           !team.record && !app.teamRecords.has(team.abbreviation));
         await Promise.all(missing.map(async (team) => {
           try {
+            const league = ESPN_FOOTBALL_LEAGUES[app.footballLeague] ?? ESPN_FOOTBALL_LEAGUES.nfl;
             const data = await fetchJson(
-              `${TEAM_URL}${encodeURIComponent(team.abbreviation.toLowerCase())}?enable=record`
+              `${league.teams}${encodeURIComponent(team.abbreviation.toLowerCase())}?enable=record`
             );
             const totalRecord = (data?.team?.record?.items ?? [])
               .find((record) => record.type === "total")?.summary;
@@ -1111,7 +1165,10 @@
         const possessionId = String(situation.possession ?? "");
         const possessionAbbreviation = cleanText(situation.possessionText, "").split(/\s+/)[0];
         const teams = competitors.slice(0, 2).map((competitor) => {
-          const abbreviation = cleanText(competitor.team?.abbreviation, "NFL");
+          const abbreviation = cleanText(
+            competitor.team?.abbreviation,
+            app.footballLeague === "nfl" ? "NFL" : "Team"
+          );
           const [defaultPrimary, defaultSecondary] = TEAM_COLORS[abbreviation] ?? TEAM_COLORS.DEN;
           return {
             id: String(competitor.id ?? ""),
@@ -1157,7 +1214,7 @@
 
         return {
           id: String(event.id ?? ""),
-          name: cleanText(event.name, "NFL game"),
+          name: cleanText(event.name, app.footballLeague === "nfl" ? "NFL game" : "College football game"),
           date: event.date ?? competition.date ?? "",
           broadcast: broadcastNames.join(" / "),
           state,
@@ -1201,10 +1258,11 @@
         const games = app.currentWeekGames
           .filter((game) => game.live || game.state === "pre")
           .sort((left, right) => Date.parse(left.date) - Date.parse(right.date));
-        const favoriteAbbreviation = favoriteTeamSelect.value;
-        const favoriteGame = games.find((game) => game.teams.some((team) =>
-          team.abbreviation === favoriteAbbreviation));
-        if (previousValue === "DEN") {
+        const favoriteTeam = getSelectedCollegeTeam();
+        const favoriteAbbreviation = favoriteTeam?.abbreviation ?? favoriteTeamSelect.value;
+        const favoriteGame = games.find((game) =>
+          game.teams.some(isFavoriteTeam));
+        if (app.footballLeague === "nfl" && previousValue === "DEN") {
           previousValue = games.find((game) => game.teams.some((team) =>
             team.abbreviation === "DEN"))?.id ?? favoriteGame?.id ?? games[0]?.id ?? "";
         }
@@ -1218,7 +1276,9 @@
         if (games.length === 0) {
           const option = document.createElement("option");
           option.value = "";
-          option.textContent = "No upcoming games this NFL week";
+          option.textContent = app.footballLeague === "nfl"
+            ? "No upcoming games this NFL week"
+            : "No upcoming college football games";
           option.disabled = true;
           gameSelect.append(option);
         } else {
@@ -1231,7 +1291,9 @@
 
           if (favoriteGame) {
             const favoriteGroup = document.createElement("optgroup");
-            favoriteGroup.label = `${favoriteAbbreviation} game this week`;
+            favoriteGroup.label = app.footballLeague === "nfl"
+              ? `${favoriteAbbreviation} game this week`
+              : `${favoriteTeam?.name ?? favoriteAbbreviation} matchup`;
             appendGame(favoriteGroup, favoriteGame);
             gameSelect.append(favoriteGroup);
           }
@@ -1239,7 +1301,9 @@
           const remainingGames = games.filter((game) => game.id !== favoriteGame?.id);
           if (remainingGames.length) {
             const otherGamesGroup = document.createElement("optgroup");
-            otherGamesGroup.label = "Other games this NFL week";
+            otherGamesGroup.label = app.footballLeague === "nfl"
+              ? "Other games this NFL week"
+              : "Other college football games";
             for (const game of remainingGames) appendGame(otherGamesGroup, game);
             gameSelect.append(otherGamesGroup);
           }
@@ -1432,7 +1496,8 @@
       }
 
       async function getCurrentDrive(eventId, fallback) {
-        const summary = await fetchJson(`${SUMMARY_URL}${encodeURIComponent(eventId)}`);
+        const league = ESPN_FOOTBALL_LEAGUES[app.footballLeague] ?? ESPN_FOOTBALL_LEAGUES.nfl;
+        const summary = await fetchJson(`${league.summary}${encodeURIComponent(eventId)}`);
         const commentary = (summary?.news?.articles ?? [])
           .filter((article) => typeof article?.headline === "string" && article.headline.trim())
           .slice(0, 6)
@@ -2376,8 +2441,12 @@
         ).join("")}`;
       }
 
-      function applyTeamTheme(team, fallbackAbbreviation = favoriteTeamSelect.value) {
-        const { primary, secondary } = getTeamColors(team, fallbackAbbreviation);
+      function applyTeamTheme(team, fallbackAbbreviation) {
+        const favorite = getSelectedCollegeTeam();
+        const themeTeam = team ?? favorite;
+        const fallback = fallbackAbbreviation ??
+          favorite?.abbreviation ?? favoriteTeamSelect.value;
+        const { primary, secondary } = getTeamColors(themeTeam, fallback);
         const darkSurface = "#080a0e";
         let secondaryHighlight = secondary;
         if (teamContrastRatio(secondaryHighlight, darkSurface) < 3) {
@@ -2430,6 +2499,23 @@
         return `rootingTeam:${game?.id ?? app.selectedId}`;
       }
 
+      function favoriteTeamPreferenceKey() {
+        return app.footballLeague === "nfl" ? "favoriteTeam" : "favoriteCollegeTeam";
+      }
+
+      function getSelectedCollegeTeam() {
+        return app.footballLeague === "college-football"
+          ? app.collegeTeams.find((team) => team.id === favoriteTeamSelect.value) ?? null
+          : null;
+      }
+
+      function isFavoriteTeam(team) {
+        const favorite = getSelectedCollegeTeam();
+        return favorite
+          ? favorite.id === team.id
+          : team.abbreviation === favoriteTeamSelect.value;
+      }
+
       function updateMatchupTeamChoices(game) {
         rootingTeamSelect.replaceChildren();
         if (!game?.teams?.length) {
@@ -2446,8 +2532,7 @@
           rootingTeamSelect.append(option);
         }
 
-        const favorite = game.teams.find((team) =>
-          team.abbreviation === favoriteTeamSelect.value);
+        const favorite = game.teams.find(isFavoriteTeam);
         const home = game.teams.find((team) => team.homeAway === "home");
         const defaultTeam = favorite ?? home ?? game.teams[0];
         const saved = readPreference(rootingTeamPreferenceKey(game), "");
@@ -2458,6 +2543,44 @@
       }
 
       function populateFavoriteTeams() {
+        if (app.footballLeague === "college-football") {
+          favoriteTeamSelect.replaceChildren();
+          if (!app.collegeTeams.length) {
+            const option = document.createElement("option");
+            option.value = "";
+            option.textContent = app.collegeTeamCatalogError
+              ? "College team catalog unavailable"
+              : "Loading college team list...";
+            option.disabled = true;
+            favoriteTeamSelect.append(option);
+            favoriteTeamSelect.disabled = true;
+            applyTeamTheme(null);
+            return;
+          }
+
+          favoriteTeamSelect.disabled = false;
+          const preferenceKey = favoriteTeamPreferenceKey();
+          const savedFavoriteId = readPreference(preferenceKey, "");
+          const legacyFavorite = readPreference("favoriteTeam", "");
+          const legacyTeam = NFL_TEAMS.some(([abbreviation]) =>
+            abbreviation === legacyFavorite)
+            ? null
+            : app.collegeTeams.find((team) =>
+              team.abbreviation === legacyFavorite);
+          for (const team of app.collegeTeams) {
+            const option = document.createElement("option");
+            option.value = team.id;
+            option.textContent = team.name;
+            favoriteTeamSelect.append(option);
+          }
+          const favorite = app.collegeTeams.find((team) =>
+            team.id === savedFavoriteId) ?? legacyTeam ?? app.collegeTeams[0];
+          favoriteTeamSelect.value = favorite.id;
+          writePreference(preferenceKey, favorite.id);
+          applyTeamTheme(favorite);
+          return;
+        }
+        favoriteTeamSelect.disabled = false;
         const savedFavorite = readPreference(
           "favoriteTeam",
           readPreference("rootingTeam", "DEN")
@@ -2485,28 +2608,47 @@
           return;
         }
 
-        const [scoreboardResult, scheduleResult] = await Promise.allSettled([
-          fetchJson(SCOREBOARD_URL),
-          fetchJson(BRONCOS_URL)
-        ]);
+        const requestedLeague = app.footballLeague;
+        const league = ESPN_FOOTBALL_LEAGUES[requestedLeague] ?? ESPN_FOOTBALL_LEAGUES.nfl;
+        const requests = [fetchJson(league.scoreboard)];
+        let scheduleRequestIndex = -1;
+        if (league.schedule) {
+          scheduleRequestIndex = requests.length;
+          requests.push(fetchJson(league.schedule));
+        }
+        const results = await Promise.allSettled(requests);
+        if (app.footballLeague !== requestedLeague) {
+          app.refreshInProgress = false;
+          refresh();
+          return;
+        }
+        const scoreboardResult = results[0];
+        const scheduleResult = scheduleRequestIndex >= 0
+          ? results[scheduleRequestIndex]
+          : null;
         const failures = [];
+        if (app.footballLeague === "college-football" && app.collegeTeamCatalogError) {
+          failures.push(`College team catalog: ${app.collegeTeamCatalogError}`);
+        }
 
         if (scoreboardResult.status === "fulfilled") {
           const games = (scoreboardResult.value.events ?? [])
             .map(normalizeEvent)
             .filter(Boolean);
           const currentWeek = Number(scoreboardResult.value.week?.number);
-          app.currentWeekGames = Number.isInteger(currentWeek)
+          app.currentWeekGames = app.footballLeague === "nfl" && Number.isInteger(currentWeek)
             ? games.filter((game) => game.week === currentWeek)
             : games;
-          const scoreboardBroncos = games.find((game) =>
-            game.live && game.teams.some((team) => team.abbreviation === "DEN"));
-          if (scoreboardBroncos) app.broncosGame = scoreboardBroncos;
+          if (app.footballLeague === "nfl") {
+            const scoreboardBroncos = games.find((game) =>
+              game.live && game.teams.some((team) => team.abbreviation === "DEN"));
+            if (scoreboardBroncos) app.broncosGame = scoreboardBroncos;
+          }
         } else {
           failures.push(`Live scoreboard: ${scoreboardResult.reason.message}`);
         }
 
-        if (scheduleResult.status === "fulfilled") {
+        if (scheduleResult?.status === "fulfilled") {
           const scheduled = chooseBroncosGame(scheduleResult.value.events);
           if (scheduled) {
             const liveDenver = scoreboardResult.status === "fulfilled"
@@ -2518,7 +2660,7 @@
           } else {
             failures.push("Broncos schedule contained no usable game.");
           }
-        } else {
+        } else if (scheduleResult) {
           failures.push(`Broncos schedule: ${scheduleResult.reason.message}`);
         }
 
@@ -2751,14 +2893,18 @@
         }
         const mode = audioMode.value;
         if (mode === "speech" || mode === "both") {
-          const team = rootingTeamSelect.value || favoriteTeamSelect.value;
+          const favorite = getSelectedCollegeTeam();
+          const team = rootingTeamSelect.value ||
+            favorite?.abbreviation || favoriteTeamSelect.value;
           const rootingTeam = app.currentGame?.teams.find((candidate) =>
             candidate.abbreviation === team);
           const firstPositivePhrase = getConfiguredPhrases(positivePhrases.value)[0];
+          const teamName = rootingTeam?.name ?? favorite?.name ??
+            TEAM_SPEECH_NAMES[team] ?? "Denver";
           const testSpeech = rootingPhrasesMode.value === "on" &&
             rootingTeam && firstPositivePhrase
             ? formatRootingPhrase(firstPositivePhrase, rootingTeam, "A positive play.")
-            : `${TEAM_SPEECH_NAMES[team] ?? "Denver"} football audio is ready.`;
+            : `${teamName} football audio is ready.`;
           speak(testSpeech);
         }
         if (mode === "effects" || mode === "both") playStinger("touchdown");
@@ -2802,10 +2948,30 @@
       el("enable-audio").setAttribute("aria-pressed", "false");
       el("enable-audio").addEventListener("click", () => toggleAudio());
       el("test-audio").addEventListener("click", playTest);
+      footballLeagueSelect.addEventListener("change", () => {
+        app.footballLeague = footballLeagueSelect.value;
+        writePreference("footballLeague", app.footballLeague);
+        app.currentGame = null;
+        app.currentWeekGames = [];
+        app.selectedId = app.footballLeague === "nfl" ? "DEN" : "";
+        app.driveState = {
+          eventId: "",
+          driveId: "",
+          possessionTeamId: "",
+          drive: null,
+          history: []
+        };
+        document.title = app.footballLeague === "nfl"
+          ? "NFL Live Scoreboard"
+          : "College Football Live Scoreboard";
+        populateFavoriteTeams();
+        renderGameChoices();
+        refresh();
+      });
       populateFavoriteTeams();
       updateMatchupTeamChoices(null);
       favoriteTeamSelect.addEventListener("change", () => {
-        writePreference("favoriteTeam", favoriteTeamSelect.value);
+        writePreference(favoriteTeamPreferenceKey(), favoriteTeamSelect.value);
         updateMatchupTeamChoices(app.currentGame);
         renderGameChoices();
       });
@@ -2945,6 +3111,21 @@
         () => updateKickoffCountdown(app.currentGame),
         1000
       );
+      loadCollegeTeamCatalog().then((teams) => {
+        app.collegeTeams = teams;
+        if (app.footballLeague === "college-football") populateFavoriteTeams();
+      }).catch((error) => {
+        app.collegeTeamCatalogError = error.message;
+        console.error("Could not load the bundled college team catalog.", error);
+        if (app.footballLeague === "college-football") {
+          populateFavoriteTeams();
+          setSyncStatus(
+            "Sync issue",
+            "error",
+            `College team catalog: ${app.collegeTeamCatalogError}`
+          );
+        }
+      });
       refresh();
       if (app.keepAwakeRequested) requestScreenWakeLock();
       if (readPreference("audioEnabled", "false") === "true") {
